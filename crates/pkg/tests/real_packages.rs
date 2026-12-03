@@ -140,9 +140,9 @@ fn squashfs_images_from_mksquashfs_round_trip_in_every_compression() {
 }
 
 #[test]
-fn a_deb_built_by_ar_and_tar_round_trips() {
-    if tool_missing("ar") || tool_missing("tar") {
-        eprintln!("skipping: ar/tar not installed");
+fn a_deb_built_from_a_real_tar_round_trips() {
+    if tool_missing("tar") {
+        eprintln!("skipping: tar not installed");
         return;
     }
     let dir = temp_dir("deb");
@@ -153,6 +153,9 @@ fn a_deb_built_by_ar_and_tar_round_trips() {
     for (flag, ext) in [("-z", "gz"), ("-J", "xz"), ("--zstd", "zst")] {
         let data = dir.join(format!("data.tar.{ext}"));
         let packed = Command::new("tar")
+            // Keep macOS `tar` from adding AppleDouble `._*` members (see the
+            // tarball test). Ignored by GNU tar on Linux.
+            .env("COPYFILE_DISABLE", "1")
             .arg("-c")
             .arg(flag)
             .arg("-f")
@@ -166,22 +169,20 @@ fn a_deb_built_by_ar_and_tar_round_trips() {
             eprintln!("skipping {ext}: tar refused it");
             continue;
         }
-        fs::write(dir.join("debian-binary"), b"2.0\n").unwrap();
 
-        let deb = dir.join(format!("fixture-{ext}.deb"));
-        let built = Command::new("ar")
-            .arg("rc")
-            .arg(&deb)
-            .arg(dir.join("debian-binary"))
-            .arg(&data)
-            .current_dir(&dir)
-            .output()
-            .expect("run ar");
-        assert!(built.status.success(), "ar failed");
+        // Write the ar wrapper here rather than calling the host `ar`, which is
+        // not portable for this: some macOS toolchains write an archive holding
+        // only a `__.SYMDEF SORTED` member and drop the files they were given.
+        // The payload is still a tarball from the real `tar`.
+        let data_bytes = fs::read(&data).unwrap();
+        let name = format!("data.tar.{ext}");
+        let deb = write_ar(&[
+            ("debian-binary", &b"2.0\n"[..]),
+            (name.as_str(), data_bytes.as_slice()),
+        ]);
 
-        let bytes = fs::read(&deb).unwrap();
-        assert_eq!(pkg::sniff(&bytes, "fixture.deb"), Some(Format::Deb));
-        let (files, links) = collect(&bytes, Format::Deb);
+        assert_eq!(pkg::sniff(&deb, "fixture.deb"), Some(Format::Deb));
+        let (files, links) = collect(&deb, Format::Deb);
         assert_eq!(files, expected, "{ext}: file contents differ");
         #[cfg(unix)]
         assert_eq!(links.get("bin/launch").map(String::as_str), Some("app"));
@@ -189,6 +190,27 @@ fn a_deb_built_by_ar_and_tar_round_trips() {
     }
 
     let _ = fs::remove_dir_all(&dir);
+}
+
+/// Build a minimal ar archive from `(name, body)` pairs: the `!<arch>` magic,
+/// a 60-byte header per member (name, then decimal size at offset 48, then the
+/// ``` `\n ``` terminator), the body, and a `\n` pad byte to the next even
+/// offset. Plain short-named members, as in a real `.deb`.
+fn write_ar(members: &[(&str, &[u8])]) -> Vec<u8> {
+    let mut out = b"!<arch>\n".to_vec();
+    for (name, body) in members {
+        let mut header = vec![b' '; 60];
+        header[..name.len()].copy_from_slice(name.as_bytes());
+        let size = body.len().to_string();
+        header[48..48 + size.len()].copy_from_slice(size.as_bytes());
+        header[58..60].copy_from_slice(b"`\n");
+        out.extend_from_slice(&header);
+        out.extend_from_slice(body);
+        if body.len() % 2 == 1 {
+            out.push(b'\n');
+        }
+    }
+    out
 }
 
 #[test]
@@ -205,6 +227,10 @@ fn a_compressed_tarball_round_trips() {
     for (flag, ext) in [("-z", "tar.gz"), ("-J", "tar.xz"), ("--zstd", "tar.zst")] {
         let tarball = dir.join(format!("app.{ext}"));
         let packed = Command::new("tar")
+            // macOS `tar` otherwise injects AppleDouble `._*` members carrying
+            // extended attributes, which the round-trip would see as extra files.
+            // Ignored by GNU tar on Linux.
+            .env("COPYFILE_DISABLE", "1")
             .arg("-c")
             .arg(flag)
             .arg("-f")
