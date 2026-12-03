@@ -124,19 +124,18 @@ fn testapp_asar_scans_cleanly() {
 }
 
 fn tempdir() -> std::path::PathBuf {
+    use std::sync::atomic::{AtomicU32, Ordering};
+
+    // A per-process counter, not the wall clock: tests run in parallel threads,
+    // and two calls in the same nanosecond window used to collide on one
+    // directory and scan each other's files.
+    static COUNTER: AtomicU32 = AtomicU32::new(0);
+    let n = COUNTER.fetch_add(1, Ordering::Relaxed);
     let base = std::env::temp_dir().join(format!(
         "static-scan-test-{}-{}",
         std::process::id(),
-        rand_u32(),
+        n,
     ));
     std::fs::create_dir_all(&base).unwrap();
     base
-}
-
-fn rand_u32() -> u32 {
-    use std::time::{SystemTime, UNIX_EPOCH};
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap()
-        .subsec_nanos()
 }
