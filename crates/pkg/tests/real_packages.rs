@@ -170,11 +170,10 @@ fn a_deb_built_from_a_real_tar_round_trips() {
             continue;
         }
 
-        // Assemble the ar wrapper ourselves rather than shelling out to the host
-        // `ar`: macOS `ar` prepends a `__.SYMDEF` symbol-table member, which
-        // pushes `debian-binary` out of first place so `pkg::sniff` rejects it.
-        // No real `.deb` carries that member — Debian's `dpkg-deb` writes the
-        // three members plainly, which is what we build here.
+        // Write the ar wrapper here rather than calling the host `ar`, which is
+        // not portable for this: some macOS toolchains write an archive holding
+        // only a `__.SYMDEF SORTED` member and drop the files they were given.
+        // The payload is still a tarball from the real `tar`.
         let data_bytes = fs::read(&data).unwrap();
         let name = format!("data.tar.{ext}");
         let deb = write_ar(&[
@@ -196,8 +195,7 @@ fn a_deb_built_from_a_real_tar_round_trips() {
 /// Build a minimal ar archive from `(name, body)` pairs: the `!<arch>` magic,
 /// a 60-byte header per member (name, then decimal size at offset 48, then the
 /// ``` `\n ``` terminator), the body, and a `\n` pad byte to the next even
-/// offset. This is the plain layout a real `.deb` has, without the host `ar`'s
-/// symbol-table member.
+/// offset. Plain short-named members, as in a real `.deb`.
 fn write_ar(members: &[(&str, &[u8])]) -> Vec<u8> {
     let mut out = b"!<arch>\n".to_vec();
     for (name, body) in members {

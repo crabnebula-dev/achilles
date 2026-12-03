@@ -113,13 +113,14 @@ fn chromium_browser_fixture() {
     // must build that layout for the version to resolve.
     let app = tempdir("chrome").join("Chrome.app");
     write_bundle_plist(&app, "com.google.Chrome", "Google Chrome");
+    let version = "147.0.7727.101";
     let versions = app.join("Contents/Frameworks/Google Chrome Framework.framework/Versions");
-    write_framework_plist(&versions.join("147.0.7727.101/Resources"), "147.0.7727.101");
-    std::os::unix::fs::symlink("147.0.7727.101", versions.join("Current")).unwrap();
+    write_framework_plist(&versions.join(version).join("Resources"), version);
+    std::os::unix::fs::symlink(version, versions.join("Current")).unwrap();
 
     let d = detect(&app).unwrap();
     assert_eq!(d.framework, Framework::ChromiumBrowser);
-    assert_eq!(d.versions.chromium.as_deref(), Some("147.0.7727.101"));
+    assert_eq!(d.versions.chromium.as_deref(), Some(version));
 }
 
 #[test]

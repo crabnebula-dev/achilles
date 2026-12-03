@@ -454,9 +454,11 @@ cargo test --workspace
 The package readers in `crates/pkg` are tested twice over: unit tests build
 each container by hand to pin the field offsets, and
 `crates/pkg/tests/real_packages.rs` packs a known tree with the *real* tools
-(`mksquashfs` in every compression it supports, `tar`, `ar`) and asserts it
+(`mksquashfs` in every compression it supports, `tar`) and asserts it
 round-trips byte-for-byte. Those tests skip cleanly when the tools aren't
-installed. `crates/detect/tests/portable.rs` goes end to end: it builds an
+installed. The `.deb` test wraps its real tarball in an `ar` archive it writes
+itself, because the host `ar` does not produce a usable one on every macOS
+toolchain. `crates/detect/tests/portable.rs` goes end to end: it builds an
 Electron app, seals it in an AppImage, and asserts the framework and its
 runtime versions come back out.
 
