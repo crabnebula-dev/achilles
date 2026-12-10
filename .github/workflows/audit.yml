@@ -1,0 +1,97 @@
+name: Advisories
+
+# Checks Cargo.lock against the RustSec advisory database with cargo-audit.
+# GitHub's own alerts missed most of what RustSec had (4 of 17, see #39), so
+# this runs on its own:
+#   - on pull requests and pushes to main that change the dependencies, so a
+#     PR that adds a vulnerable version fails;
+#   - every day, because new advisories appear without any change here.
+# A PR that does not touch the dependencies is not blocked by an advisory
+# published in the meantime: the daily run reports that one instead, by
+# opening an issue (the report job below).
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "**/Cargo.toml"
+      - "Cargo.lock"
+      - ".cargo/audit.toml"
+      - ".github/workflows/audit.yml"
+  pull_request:
+    paths:
+      - "**/Cargo.toml"
+      - "Cargo.lock"
+      - ".cargo/audit.toml"
+      - ".github/workflows/audit.yml"
+  schedule:
+    - cron: "17 5 * * *" # daily, 05:17 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  # Bump on purpose, in its own commit; the cache key follows it.
+  CARGO_AUDIT_VERSION: 0.23.0
+
+jobs:
+  cargo-audit:
+    name: cargo audit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      # Cache only the cargo-audit binary, so it is compiled once per version
+      # instead of on every run. Restore and save are separate steps so the
+      # binary is saved even when the audit below fails.
+      - id: cache-cargo-audit
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/.cargo/bin/cargo-audit
+          key: ${{ runner.os }}-cargo-audit-${{ env.CARGO_AUDIT_VERSION }}
+      - name: Install cargo-audit
+        if: steps.cache-cargo-audit.outputs.cache-hit != 'true'
+        run: cargo install cargo-audit --version "$CARGO_AUDIT_VERSION" --locked
+      - if: steps.cache-cargo-audit.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ~/.cargo/bin/cargo-audit
+          key: ${{ steps.cache-cargo-audit.outputs.cache-primary-key }}
+      # Fetches the current advisory database on every run, then fails on any
+      # vulnerability in Cargo.lock. To accept one on purpose, list its id in
+      # .cargo/audit.toml with the reason.
+      - run: cargo audit
+
+  # A failed scheduled run would otherwise only notify whoever last edited
+  # the cron line. Open an issue instead, or comment on the open one, so the
+  # team sees it. The open issue is found by its audit-failure label, not its
+  # title, so renaming it is safe. A separate job, so only this step can write
+  # issues; the audit job above stays read-only.
+  report:
+    name: report a failed daily audit
+    needs: cargo-audit
+    if: failure() && github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - run: |
+          label=audit-failure
+          # Recreate the label only if it is missing; never change it.
+          gh label create "$label" --repo "$GITHUB_REPOSITORY" --color fd4b5e \
+            --description "Daily cargo audit failed" 2>/dev/null || true
+          open=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open \
+            --label "$label" --json number --jq '.[0].number // empty')
+          if [ -n "$open" ]; then
+            gh issue comment "$open" --repo "$GITHUB_REPOSITORY" \
+              --body "Still failing on $(date -u +%F): $RUN_URL"
+          else
+            gh issue create --repo "$GITHUB_REPOSITORY" --label "$label" \
+              --title "Daily cargo audit failed" \
+              --body "The daily \`cargo audit\` run failed: $RUN_URL
+
+          If it found an advisory, update the affected crate, or list the advisory id in \`.cargo/audit.toml\` with the reason. Close this issue once the daily run is green again."
+          fi
