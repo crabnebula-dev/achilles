@@ -11,8 +11,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      # GitHub-hosted runners ship a stable Rust toolchain, so no toolchain
-      # action is needed; cache cargo's registry/git + the build dir by hand.
+      # rustup on the runner picks up the version pinned in rust-toolchain.toml,
+      # so no toolchain action is needed; cache cargo's registry/git + the
+      # build dir by hand.
       - uses: actions/cache@v6
         with:
           path: |
