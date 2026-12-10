@@ -6,6 +6,35 @@ on:
   pull_request:
 
 jobs:
+  # macOS is the main platform and has its own code paths (app scanning,
+  # the netmon helper), so run the same tests as the native job there too.
+  macos:
+    name: macOS test
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry/index/
+            ~/.cargo/registry/cache/
+            ~/.cargo/git/db/
+            target/
+          key: ${{ runner.os }}-cargo-${{ github.job }}-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: ${{ runner.os }}-cargo-${{ github.job }}-
+      - run: cargo test --locked --workspace --exclude achilles
+
+  js:
+    name: JavaScript tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+      # The UI's own unit tests (node:test); no npm dependencies to install.
+      - run: node --test ui/*.test.mjs
+
   native:
     name: native build + test
     runs-on: ubuntu-latest
