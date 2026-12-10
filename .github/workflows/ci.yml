@@ -7,7 +7,8 @@ on:
 
 jobs:
   # macOS is the main platform and has its own code paths (app scanning,
-  # the netmon helper), so run the same tests as the native job there too.
+  # the netmon helper, the app's helper_mac), so run the whole workspace
+  # here, the desktop app included.
   macos:
     name: macOS test
     runs-on: macos-latest
@@ -22,7 +23,14 @@ jobs:
             target/
           key: ${{ runner.os }}-cargo-${{ github.job }}-${{ hashFiles('**/Cargo.lock') }}
           restore-keys: ${{ runner.os }}-cargo-${{ github.job }}-
-      - run: cargo test --locked --workspace --exclude achilles
+      # The app lists the netmon helper as a macOS sidecar
+      # (tauri.macos.conf.json), and its build script fails if the binary is
+      # missing, so stage a debug build of it first.
+      - name: Stage the netmon helper
+        env:
+          TAURI_ENV_DEBUG: "true"
+        run: bash scripts/stage-netmon-helper.sh
+      - run: cargo test --locked --workspace
 
   js:
     name: JavaScript tests
