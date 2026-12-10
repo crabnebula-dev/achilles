@@ -23,13 +23,14 @@ const CONCURRENCY: usize = 8;
 /// unless noted.
 fn curated(name: &str) -> Option<&'static str> {
     let l = match name {
-        "serde" | "serde_json" | "serde_derive" | "tokio" | "libc" | "log" | "cfg-if" | "bitflags"
-        | "itoa" | "ryu" | "quote" | "proc-macro2" | "syn" | "unicode-ident" | "once_cell"
-        | "futures" | "futures-core" | "futures-util" | "bytes" | "pin-project-lite" | "anyhow"
-        | "thiserror" | "regex" | "regex-syntax" | "aho-corasick" | "memchr" | "rand" | "getrandom"
-        | "hashbrown" | "indexmap" | "smallvec" | "base64" | "http" | "httparse" | "tracing"
-        | "tracing-core" | "num-traits" | "either" | "lazy_static" | "parking_lot" | "socket2"
-        | "mio" | "toml" | "url" | "percent-encoding" | "idna" => "MIT OR Apache-2.0",
+        "serde" | "serde_json" | "serde_derive" | "tokio" | "libc" | "log" | "cfg-if"
+        | "bitflags" | "itoa" | "ryu" | "quote" | "proc-macro2" | "syn" | "unicode-ident"
+        | "once_cell" | "futures" | "futures-core" | "futures-util" | "bytes"
+        | "pin-project-lite" | "anyhow" | "thiserror" | "regex" | "regex-syntax"
+        | "aho-corasick" | "memchr" | "rand" | "getrandom" | "hashbrown" | "indexmap"
+        | "smallvec" | "base64" | "http" | "httparse" | "tracing" | "tracing-core"
+        | "num-traits" | "either" | "lazy_static" | "parking_lot" | "socket2" | "mio" | "toml"
+        | "url" | "percent-encoding" | "idna" => "MIT OR Apache-2.0",
         "ring" => "unknown", // custom OpenSSL/ISC/MIT-derived license
         "webpki" | "untrusted" => "ISC",
         "adler" | "miniz_oxide" => "MIT OR Apache-2.0 OR Zlib",
@@ -39,7 +40,11 @@ fn curated(name: &str) -> Option<&'static str> {
 }
 
 fn cache_path() -> Option<PathBuf> {
-    Some(dirs::cache_dir()?.join("achilles").join("crate-licenses.json"))
+    Some(
+        dirs::cache_dir()?
+            .join("achilles")
+            .join("crate-licenses.json"),
+    )
 }
 
 fn load_cache() -> HashMap<String, String> {

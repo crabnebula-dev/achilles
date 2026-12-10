@@ -200,7 +200,7 @@ mod tests {
         let mut out = header;
         out.extend_from_slice(body);
         let pad = (BLOCK - body.len() % BLOCK) % BLOCK;
-        out.extend(std::iter::repeat(0).take(pad));
+        out.extend(std::iter::repeat_n(0, pad));
         out
     }
 

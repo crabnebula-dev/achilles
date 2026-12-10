@@ -664,11 +664,10 @@ pub async fn license_scan(
     {
         let exe3 = exe.clone();
         let root3 = root.clone();
-        let crates = tokio::task::spawn_blocking(move || {
-            rust_audit::list_crates(&exe3, Some(&root3))
-        })
-        .await
-        .map_err(|e| e.to_string())?;
+        let crates =
+            tokio::task::spawn_blocking(move || rust_audit::list_crates(&exe3, Some(&root3)))
+                .await
+                .map_err(|e| e.to_string())?;
         if !crates.is_empty() {
             let pairs: Vec<(String, String)> = crates
                 .iter()
@@ -678,7 +677,11 @@ pub async fn license_scan(
             for c in crates {
                 let key = format!("{}@{}", c.name, c.version);
                 let lic = resolved.get(&key).map(String::as_str).unwrap_or("");
-                components.push(licenses::rust_component(&c.name, Some(c.version.to_string()), lic));
+                components.push(licenses::rust_component(
+                    &c.name,
+                    Some(c.version.to_string()),
+                    lic,
+                ));
             }
         }
     }
@@ -732,8 +735,17 @@ fn is_notice_file(name: &str) -> bool {
     let stem = lower.split('.').next().unwrap_or(&lower);
     matches!(
         stem,
-        "license" | "licenses" | "licence" | "licences" | "copying" | "copyright" | "notice"
-            | "notices" | "credits" | "third-party-notices" | "third_party_notices"
+        "license"
+            | "licenses"
+            | "licence"
+            | "licences"
+            | "copying"
+            | "copyright"
+            | "notice"
+            | "notices"
+            | "credits"
+            | "third-party-notices"
+            | "third_party_notices"
     ) || lower.contains("license")
         || lower.contains("licence")
         || lower.contains("third-party")
