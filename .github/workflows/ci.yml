@@ -5,6 +5,10 @@ on:
     branches: [main]
   pull_request:
 
+# Builds and tests only; the token never needs to write.
+permissions:
+  contents: read
+
 jobs:
   native:
     name: native build + test

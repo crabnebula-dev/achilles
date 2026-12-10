@@ -6,6 +6,11 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+# The release goes to CrabNebula Cloud with CN_API_KEY, not through the
+# GitHub token, so the token only needs to read the repository.
+permissions:
+  contents: read
+
 env:
   CN_APPLICATION: "crabnebula/achilles"
 
