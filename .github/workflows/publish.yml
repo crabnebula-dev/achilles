@@ -2,9 +2,11 @@ name: Publish
 on:
   workflow_dispatch:
 
+# A second publish waits for the running one: cancelling it partway could
+# leave a half-made draft release.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 # The release goes to CrabNebula Cloud with CN_API_KEY, not through the
 # GitHub token, so the token only needs to read the repository.
@@ -15,7 +17,25 @@ env:
   CN_APPLICATION: "crabnebula/achilles"
 
 jobs:
+  # Publish only a commit the CI workflow has passed on (its push run on
+  # main, or its pull request run).
+  ci-passed:
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - run: |
+          passed=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow ci.yml \
+            --commit "$GITHUB_SHA" --status success --json databaseId --jq length)
+          if [ "$passed" -eq 0 ]; then
+            echo "::error::CI has not passed for $GITHUB_SHA; not publishing."
+            exit 1
+          fi
+
   draft:
+    needs: ci-passed
     runs-on: ubuntu-22.04
 
     steps:
