@@ -1,0 +1,54 @@
+name: Advisories
+
+# Checks Cargo.lock against the RustSec advisory database with cargo-audit.
+# GitHub's own alerts missed most of what RustSec had (4 of 17, see #39), so
+# this runs on its own:
+#   - on pull requests and pushes to main that change the dependencies, so a
+#     PR that adds a vulnerable version fails;
+#   - every day, because new advisories appear without any change here.
+# A PR that does not touch the dependencies is not blocked by an advisory
+# published in the meantime: the daily run reports that one instead.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "**/Cargo.toml"
+      - "Cargo.lock"
+      - ".github/workflows/audit.yml"
+  pull_request:
+    paths:
+      - "**/Cargo.toml"
+      - "Cargo.lock"
+      - ".github/workflows/audit.yml"
+  schedule:
+    - cron: "17 5 * * *" # daily, 05:17 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  # Bump on purpose, in its own commit; the cache key follows it.
+  CARGO_AUDIT_VERSION: 0.23.0
+
+jobs:
+  cargo-audit:
+    name: cargo audit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      # Cache only the cargo-audit binary, so the install below compiles it
+      # once per version instead of on every run.
+      - id: cache-cargo-audit
+        uses: actions/cache@v6
+        with:
+          path: ~/.cargo/bin/cargo-audit
+          key: ${{ runner.os }}-cargo-audit-${{ env.CARGO_AUDIT_VERSION }}
+      - name: Install cargo-audit
+        if: steps.cache-cargo-audit.outputs.cache-hit != 'true'
+        run: cargo install cargo-audit --version "$CARGO_AUDIT_VERSION" --locked
+      # Fetches the current advisory database on every run, then fails on any
+      # vulnerability in Cargo.lock. To accept one on purpose, list its id in
+      # .cargo/audit.toml with the reason.
+      - run: cargo audit
