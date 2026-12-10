@@ -15,8 +15,12 @@ out="$root/docs/browser"
 rm -rf "$out"
 mkdir -p "$out"
 
+# In CI (GitHub sets CI=true), build only from the committed Cargo.lock:
+# --locked fails if it is out of date instead of rewriting it. Local builds
+# are unchanged.
 # Optimised wasm (release + wasm-opt → a few MB, vs ~10 MB debug) into pkg/.
-wasm-pack build "$root/crates/achilles-wasm" --release --target web --out-dir "$out/pkg"
+wasm-pack build "$root/crates/achilles-wasm" --release --target web --out-dir "$out/pkg" \
+  ${CI:+-- --locked}
 
 # wasm-pack drops a `pkg/.gitignore` of `*`; remove it so the built artifacts are
 # actually committed (Pages serves committed files). Drop the non-runtime files

@@ -51,7 +51,7 @@ jobs:
       # Packs the source into electron-sample.asar + ElectronSample.app. Depends
       # on no analysis crates, so this stage stays cheap.
       - name: Build fixture
-        run: cargo run -q -p fixtures --bin build-fixtures -- fixture-out
+        run: cargo run --locked -q -p fixtures --bin build-fixtures -- fixture-out
       - name: Upload fixture artifact
         uses: actions/upload-artifact@v7
         with:
@@ -86,13 +86,13 @@ jobs:
       # The same example CLIs shipped with each crate, run against the downloaded
       # target as Achilles would scan any installed app.
       - name: detect
-        run: cargo run -q -p detect --example detect -- fixture-out/ElectronSample.app > detect.json
+        run: cargo run --locked -q -p detect --example detect -- fixture-out/ElectronSample.app > detect.json
       - name: static-scan
-        run: cargo run -q -p static-scan --example static-scan -- fixture-out/electron-sample.asar > static.json
+        run: cargo run --locked -q -p static-scan --example static-scan -- fixture-out/electron-sample.asar > static.json
       - name: audit
-        run: cargo run -q -p app-audit --example audit -- fixture-out/ElectronSample.app > audit.json
+        run: cargo run --locked -q -p app-audit --example audit -- fixture-out/ElectronSample.app > audit.json
       - name: assess against expected manifest
-        run: cargo run -q -p fixtures --bin assess -- detect.json static.json audit.json crates/fixtures/electron-sample/expected.json
+        run: cargo run --locked -q -p fixtures --bin assess -- detect.json static.json audit.json crates/fixtures/electron-sample/expected.json
       - name: upload analyzer output
         if: always()
         uses: actions/upload-artifact@v7

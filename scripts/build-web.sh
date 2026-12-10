@@ -20,7 +20,11 @@ set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 profile="${1:---dev}"
 
+# In CI (GitHub sets CI=true), build only from the committed Cargo.lock:
+# --locked fails if it is out of date instead of rewriting it. Local builds
+# are unchanged.
 exec wasm-pack build "$root/crates/achilles-wasm" \
   "$profile" \
   --target web \
-  --out-dir "$root/ui/pkg"
+  --out-dir "$root/ui/pkg" \
+  ${CI:+-- --locked}
