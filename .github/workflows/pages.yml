@@ -2,7 +2,7 @@ name: Deploy Pages
 
 # Builds the browser WASM demo into docs/browser/ and publishes the whole docs/
 # site (existing landing page at the root + the demo at /browser/) to GitHub
-# Pages. Shows up as a check on PRs that push to the branch.
+# Pages, on every push to main.
 #
 # Requires the repo's Pages "Source" to be set to **GitHub Actions** (Settings →
 # Pages). `configure-pages` with `enablement: true` tries to flip that
@@ -10,7 +10,7 @@ name: Deploy Pages
 
 on:
   push:
-    branches: [main, browser-wasm-target]
+    branches: [main]
   workflow_dispatch:
 
 permissions:
