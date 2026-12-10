@@ -115,6 +115,10 @@ impl Drop for CaptureHandle {
 }
 
 /// Every OS backend implements this.
+#[allow(
+    clippy::double_must_use,
+    reason = "async_trait adds #[must_use] to the boxed future it generates"
+)]
 #[async_trait::async_trait]
 pub trait CaptureSource: Send + Sync {
     /// Human name for logs/UI, e.g. `"pcap"`, `"macos-pktap"`.

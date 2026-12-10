@@ -176,8 +176,8 @@ mod tests {
         header[257..263].copy_from_slice(b"ustar\0");
         let mut out = header;
         out.extend_from_slice(b"BODY");
-        out.extend(std::iter::repeat(0).take(512 - 4));
-        out.extend(std::iter::repeat(0).take(1024));
+        out.extend(std::iter::repeat_n(0, 512 - 4));
+        out.extend(std::iter::repeat_n(0, 1024));
         out
     }
 
@@ -210,7 +210,7 @@ mod tests {
 
         // Same name, different content: a new size means a new key.
         let mut bigger = tarball();
-        bigger.extend(std::iter::repeat(0).take(512));
+        bigger.extend(std::iter::repeat_n(0, 512));
         fs::write(&file, bigger).unwrap();
         let second = extract_cached_in(&file, &cache).unwrap();
 
