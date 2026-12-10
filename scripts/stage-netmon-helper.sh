@@ -20,12 +20,13 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 # so the script also works when invoked by hand.
 TRIPLE="${TAURI_ENV_TARGET_TRIPLE:-$(rustc -vV | sed -n 's/^host: //p')}"
 
+# CI only: fail on a stale Cargo.lock instead of rewriting it (see ci.yml).
 if [ "${TAURI_ENV_DEBUG:-}" = "true" ]; then
   PROFILE_DIR="debug"
-  cargo build -p netmon-helper --target "$TRIPLE"
+  cargo build ${CI:+--locked} -p netmon-helper --target "$TRIPLE"
 else
   PROFILE_DIR="release"
-  cargo build -p netmon-helper --release --target "$TRIPLE"
+  cargo build ${CI:+--locked} -p netmon-helper --release --target "$TRIPLE"
 fi
 
 mkdir -p src-tauri/binaries

@@ -20,7 +20,16 @@ set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 profile="${1:---dev}"
 
+# CI only: fail on a stale Cargo.lock instead of rewriting it (see ci.yml).
+# wasm-pack runs a plain `cargo metadata` before its build, which could
+# update the lockfile first, so check it up front as well.
+if [ -n "${CI:-}" ]; then
+  cargo metadata --locked --format-version 1 \
+    --manifest-path "$root/Cargo.toml" >/dev/null
+fi
+
 exec wasm-pack build "$root/crates/achilles-wasm" \
   "$profile" \
   --target web \
-  --out-dir "$root/ui/pkg"
+  --out-dir "$root/ui/pkg" \
+  ${CI:+-- --locked}
