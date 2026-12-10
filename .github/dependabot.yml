@@ -1,0 +1,23 @@
+# Version updates. Security updates are switched on in the repository
+# settings and arrive regardless of this file.
+version: 2
+updates:
+  # Rust dependencies (the workspace's Cargo.toml and Cargo.lock).
+  - package-ecosystem: cargo
+    directory: /
+    schedule:
+      interval: weekly
+    # One pull request for all minor and patch updates, so they are reviewed
+    # together; a major update still gets its own.
+    groups:
+      cargo-minor-and-patch:
+        update-types: [minor, patch]
+
+  # The actions the workflows use, e.g. actions/checkout@v4 -> v7.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      github-actions:
+        patterns: ["*"]
