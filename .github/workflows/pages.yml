@@ -2,7 +2,8 @@ name: Deploy Pages
 
 # Builds the browser WASM demo into docs/browser/ and publishes the whole docs/
 # site (existing landing page at the root + the demo at /browser/) to GitHub
-# Pages, on every push to main.
+# Pages, on pushes to main and when dispatched (by hand, or by
+# euvd-refresh.yml after a new snapshot).
 #
 # Requires the repo's Pages "Source" to be set to **GitHub Actions** (Settings →
 # Pages). `configure-pages` with `enablement: true` tries to flip that
@@ -28,6 +29,8 @@ jobs:
   deploy:
     runs-on: ubuntu-latest
     env:
+      # Bump on purpose, in its own commit, in ci.yml and pages.yml
+      # together; the cache key follows it.
       WASM_PACK_VERSION: 0.13.1
     environment:
       name: github-pages

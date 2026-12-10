@@ -19,7 +19,8 @@ env:
 jobs:
   # Publish only a commit the CI workflow has passed on (its push run on
   # main, or its pull request run).
-  ci-passed:
+  require-ci:
+    name: require a passing CI run
     runs-on: ubuntu-latest
     permissions:
       actions: read
@@ -27,6 +28,7 @@ jobs:
       GH_TOKEN: ${{ github.token }}
     steps:
       - run: |
+          set -euo pipefail
           passed=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow ci.yml \
             --commit "$GITHUB_SHA" --status success --json databaseId --jq length)
           if [ "$passed" -eq 0 ]; then
@@ -35,7 +37,7 @@ jobs:
           fi
 
   draft:
-    needs: ci-passed
+    needs: require-ci
     runs-on: ubuntu-22.04
 
     steps:
