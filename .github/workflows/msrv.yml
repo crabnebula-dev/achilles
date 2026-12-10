@@ -1,0 +1,45 @@
+name: MSRV
+
+# Checks that the workspace still builds with the oldest Rust version we
+# promise to support: `rust-version` in Cargo.toml. Everything else in CI
+# uses the newer version pinned in rust-toolchain.toml.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  msrv:
+    name: minimum Rust version
+    runs-on: ubuntu-latest
+    env:
+      # Keep in step with `rust-version` in Cargo.toml. RUSTUP_TOOLCHAIN
+      # overrides rust-toolchain.toml, so this job alone uses the old compiler.
+      MSRV: "1.92"
+      RUSTUP_TOOLCHAIN: "1.92"
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install "$MSRV" --profile minimal --no-self-update
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry/index/
+            ~/.cargo/registry/cache/
+            ~/.cargo/git/db/
+            target/
+          key: ${{ runner.os }}-cargo-${{ github.job }}-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: ${{ runner.os }}-cargo-${{ github.job }}-
+      - name: Check that `rust-version` in Cargo.toml still holds
+        run: |
+          set -euo pipefail
+          declared=$(cargo metadata --no-deps --format-version 1 \
+            | jq -r '[.packages[].rust_version] | unique | join(" ")')
+          if [ "$declared" != "$MSRV" ]; then
+            echo "::error::Cargo.toml declares rust-version $declared but this job tests $MSRV; update MSRV in msrv.yml."
+            exit 1
+          fi
+          cargo check --locked --workspace --exclude achilles --all-targets
