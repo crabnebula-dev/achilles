@@ -64,8 +64,9 @@ jobs:
 
   # A failed scheduled run would otherwise only notify whoever last edited
   # the cron line. Open an issue instead, or comment on the open one, so the
-  # team sees it. A separate job, so only this step can write issues; the
-  # audit job above stays read-only.
+  # team sees it. The open issue is found by its audit-failure label, not its
+  # title, so renaming it is safe. A separate job, so only this step can write
+  # issues; the audit job above stays read-only.
   report:
     name: report a failed daily audit
     needs: cargo-audit
@@ -78,14 +79,18 @@ jobs:
       RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
     steps:
       - run: |
-          title="Daily cargo audit failed"
+          label=audit-failure
+          # Recreate the label only if it is missing; never change it.
+          gh label create "$label" --repo "$GITHUB_REPOSITORY" --color fd4b5e \
+            --description "Daily cargo audit failed" 2>/dev/null || true
           open=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open \
-            --search "\"$title\" in:title" --json number --jq '.[0].number // empty')
+            --label "$label" --json number --jq '.[0].number // empty')
           if [ -n "$open" ]; then
             gh issue comment "$open" --repo "$GITHUB_REPOSITORY" \
               --body "Still failing on $(date -u +%F): $RUN_URL"
           else
-            gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" \
+            gh issue create --repo "$GITHUB_REPOSITORY" --label "$label" \
+              --title "Daily cargo audit failed" \
               --body "The daily \`cargo audit\` run failed: $RUN_URL
 
           If it found an advisory, update the affected crate, or list the advisory id in \`.cargo/audit.toml\` with the reason. Close this issue once the daily run is green again."
