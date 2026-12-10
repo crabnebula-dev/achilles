@@ -6,6 +6,43 @@ on:
   pull_request:
 
 jobs:
+  # macOS is the main platform and has its own code paths (app scanning,
+  # the netmon helper, the app's helper_mac), so run the whole workspace
+  # here, the desktop app included.
+  macos:
+    name: macOS test
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry/index/
+            ~/.cargo/registry/cache/
+            ~/.cargo/git/db/
+            target/
+          key: ${{ runner.os }}-cargo-${{ github.job }}-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: ${{ runner.os }}-cargo-${{ github.job }}-
+      # The app lists the netmon helper as a macOS sidecar
+      # (tauri.macos.conf.json), and its build script fails if the binary is
+      # missing, so stage a debug build of it first.
+      - name: Stage the netmon helper
+        env:
+          TAURI_ENV_DEBUG: "true"
+        run: bash scripts/stage-netmon-helper.sh
+      - run: cargo test --locked --workspace
+
+  js:
+    name: JavaScript tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+      # The UI's own unit tests (node:test); no npm dependencies to install.
+      - run: node --test ui/*.test.mjs
+
   native:
     name: native build + test
     runs-on: ubuntu-latest
