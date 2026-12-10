@@ -33,7 +33,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       # GitHub-hosted runners ship a stable Rust toolchain; just add the target.
-      - run: rustup target add wasm32-unknown-unknown
+      # The pinned toolchain and its wasm target, from rust-toolchain.toml.
+      - run: rustup toolchain install --no-self-update
       - uses: actions/cache@v6
         with:
           path: |

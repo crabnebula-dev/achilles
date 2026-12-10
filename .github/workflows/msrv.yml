@@ -36,7 +36,7 @@ jobs:
       - name: Check that `rust-version` in Cargo.toml still holds
         run: |
           set -euo pipefail
-          declared=$(cargo metadata --no-deps --format-version 1 \
+          declared=$(cargo metadata --locked --no-deps --format-version 1 \
             | jq -r '[.packages[].rust_version] | unique | join(" ")')
           if [ "$declared" != "$MSRV" ]; then
             echo "::error::Cargo.toml declares rust-version $declared but this job tests $MSRV; update MSRV in msrv.yml."

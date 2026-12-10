@@ -11,9 +11,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      # rustup on the runner picks up the version pinned in rust-toolchain.toml,
-      # so no toolchain action is needed; cache cargo's registry/git + the
-      # build dir by hand.
+      # Installs the version pinned in rust-toolchain.toml, so no toolchain
+      # action is needed; cache cargo's registry/git + the build dir by hand.
+      - run: rustup toolchain install --no-self-update
       - uses: actions/cache@v6
         with:
           path: |
@@ -34,7 +34,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - run: rustup target add wasm32-unknown-unknown
+      # The pinned toolchain and its wasm target, from rust-toolchain.toml.
+      - run: rustup toolchain install --no-self-update
       - uses: actions/cache@v6
         with:
           path: |

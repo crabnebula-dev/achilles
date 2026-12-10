@@ -5,3 +5,5 @@
 [toolchain]
 channel = "1.100.1"
 components = ["rustfmt", "clippy"]
+# achilles-wasm builds for the browser (scripts/build-web.sh).
+targets = ["wasm32-unknown-unknown"]
