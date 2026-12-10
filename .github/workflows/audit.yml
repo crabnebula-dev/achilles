@@ -15,11 +15,13 @@ on:
     paths:
       - "**/Cargo.toml"
       - "Cargo.lock"
+      - ".cargo/audit.toml"
       - ".github/workflows/audit.yml"
   pull_request:
     paths:
       - "**/Cargo.toml"
       - "Cargo.lock"
+      - ".cargo/audit.toml"
       - ".github/workflows/audit.yml"
   schedule:
     - cron: "17 5 * * *" # daily, 05:17 UTC
@@ -38,16 +40,22 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      # Cache only the cargo-audit binary, so the install below compiles it
-      # once per version instead of on every run.
+      # Cache only the cargo-audit binary, so it is compiled once per version
+      # instead of on every run. Restore and save are separate steps so the
+      # binary is saved even when the audit below fails.
       - id: cache-cargo-audit
-        uses: actions/cache@v6
+        uses: actions/cache/restore@v6
         with:
           path: ~/.cargo/bin/cargo-audit
           key: ${{ runner.os }}-cargo-audit-${{ env.CARGO_AUDIT_VERSION }}
       - name: Install cargo-audit
         if: steps.cache-cargo-audit.outputs.cache-hit != 'true'
         run: cargo install cargo-audit --version "$CARGO_AUDIT_VERSION" --locked
+      - if: steps.cache-cargo-audit.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ~/.cargo/bin/cargo-audit
+          key: ${{ steps.cache-cargo-audit.outputs.cache-primary-key }}
       # Fetches the current advisory database on every run, then fails on any
       # vulnerability in Cargo.lock. To accept one on purpose, list its id in
       # .cargo/audit.toml with the reason.
