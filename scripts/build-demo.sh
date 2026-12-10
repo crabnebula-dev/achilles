@@ -15,9 +15,14 @@ out="$root/docs/browser"
 rm -rf "$out"
 mkdir -p "$out"
 
-# In CI (GitHub sets CI=true), build only from the committed Cargo.lock:
-# --locked fails if it is out of date instead of rewriting it. Local builds
-# are unchanged.
+# CI only: fail on a stale Cargo.lock instead of rewriting it (see ci.yml).
+# wasm-pack runs a plain `cargo metadata` before its build, which could
+# update the lockfile first, so check it up front as well.
+if [ -n "${CI:-}" ]; then
+  cargo metadata --locked --format-version 1 \
+    --manifest-path "$root/Cargo.toml" >/dev/null
+fi
+
 # Optimised wasm (release + wasm-opt → a few MB, vs ~10 MB debug) into pkg/.
 wasm-pack build "$root/crates/achilles-wasm" --release --target web --out-dir "$out/pkg" \
   ${CI:+-- --locked}

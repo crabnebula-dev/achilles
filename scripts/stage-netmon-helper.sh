@@ -18,11 +18,9 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
 # Tauri sets these for its hooks; fall back to the host triple / release profile
 # so the script also works when invoked by hand.
-# In CI (GitHub sets CI=true), as in publish.yml, build only from the committed Cargo.lock:
-# --locked fails if it is out of date instead of rewriting it. Local builds
-# are unchanged.
 TRIPLE="${TAURI_ENV_TARGET_TRIPLE:-$(rustc -vV | sed -n 's/^host: //p')}"
 
+# CI only: fail on a stale Cargo.lock instead of rewriting it (see ci.yml).
 if [ "${TAURI_ENV_DEBUG:-}" = "true" ]; then
   PROFILE_DIR="debug"
   cargo build ${CI:+--locked} -p netmon-helper --target "$TRIPLE"

@@ -26,6 +26,7 @@ jobs:
       # `achilles` package) needs webkit2gtk etc., so exclude it from the
       # regression gate — this run verifies the wasm refactor didn't change
       # native behaviour of the shared crates.
+      #
       # --locked: test the dependency versions in the reviewed Cargo.lock; a
       # lockfile that is out of date fails here instead of being rewritten.
       - run: cargo test --locked --workspace --exclude achilles
