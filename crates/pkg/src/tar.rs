@@ -30,6 +30,10 @@ pub fn unpack(
     let mut long_name: Option<String> = None;
     let mut long_link: Option<String> = None;
     let mut saw_member = false;
+    // AppleDouble `._<name>` members, which macOS `tar` adds beside any file
+    // that has extended attributes. They hold metadata, not content, and an
+    // application tree has no use for them; reported once at the end.
+    let mut apple_double = 0usize;
 
     while let Some(header) = bytes.get(pos..pos + BLOCK) {
         pos += BLOCK;
@@ -80,6 +84,10 @@ pub fn unpack(
 
         let name = long_name.take().unwrap_or_else(|| ustar_name(header));
         let link = long_link.take();
+        if is_apple_double(&name) {
+            apple_double += 1;
+            continue;
+        }
         let Some(path) = join_safe(base, &name) else {
             out.warnings
                 .push(format!("skipped tar entry with an unsafe path: {name}"));
@@ -111,7 +119,22 @@ pub fn unpack(
         }
     }
 
+    if apple_double > 0 {
+        out.warnings.push(format!(
+            "skipped {apple_double} macOS AppleDouble `._*` metadata entries"
+        ));
+    }
     finish(saw_member, out, "no readable members")
+}
+
+/// True for an AppleDouble companion entry: the final path component starts
+/// with `._`, which is how macOS `tar` stores a file's extended attributes.
+fn is_apple_double(name: &str) -> bool {
+    Path::new(name)
+        .file_name()
+        .and_then(|n| n.to_str())
+        .map(|n| n.starts_with("._"))
+        .unwrap_or(false)
 }
 
 fn finish(saw_member: bool, _out: &mut Unpacked, why: &str) -> Result<(), PkgError> {
@@ -274,6 +297,23 @@ mod tests {
                 path: "/scan/usr/bin/app".into(),
                 target: "/scan/usr/lib/app/app".into(),
             }
+        );
+    }
+
+    #[test]
+    fn apple_double_entries_are_skipped_with_one_warning() {
+        let mut archive = member("./app/foo", b'0', "", b"x");
+        archive.extend(member("./app/._foo", b'0', "", b"\x00\x05\x16\x07"));
+        archive.extend(member("./app/._bar", b'0', "", b"\x00\x05\x16\x07"));
+        archive.extend(vec![0u8; BLOCK * 2]);
+
+        let (sink, out) = run(&archive);
+        assert_eq!(sink.entries.len(), 1);
+        assert_eq!(sink.entries[0].path(), Path::new("/scan/app/foo"));
+        assert_eq!(out.files, 1);
+        assert_eq!(
+            out.warnings,
+            vec!["skipped 2 macOS AppleDouble `._*` metadata entries".to_string()]
         );
     }
 
