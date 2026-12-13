@@ -12,6 +12,12 @@ export function severityRank(sev) {
   }
 }
 
+// Order two dotted-numeric versions ("2.0.10" above "2.0.3"). Pre-release tags
+// ("1.0.0-rc1") are not understood and sort as plain text.
+function compareVersions(a, b) {
+  return a.localeCompare(b, undefined, { numeric: true });
+}
+
 // The same CVE often comes back from more than one source. The backend keeps one
 // record per source; here we collapse them to one entry per id so the list and
 // its counts don't reflect duplicates.
@@ -32,7 +38,11 @@ export function uniqueAdvisories(list) {
       continue;
     }
     if (severityRank(a.severity) > severityRank(prev.severity)) prev.severity = a.severity;
-    prev.fixed_in ??= a.fixed_in;
+    // Sources can disagree on the fix; keep the highest so the row doesn't
+    // depend on which one answered first.
+    if (a.fixed_in && (!prev.fixed_in || compareVersions(a.fixed_in, prev.fixed_in) > 0)) {
+      prev.fixed_in = a.fixed_in;
+    }
     if ((a.summary ?? "").length > (prev.summary ?? "").length) prev.summary = a.summary;
   }
   return [...byId.values()];
