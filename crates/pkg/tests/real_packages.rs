@@ -213,6 +213,33 @@ fn write_ar(members: &[(&str, &[u8])]) -> Vec<u8> {
     out
 }
 
+/// A `.deb` from `dpkg-deb` itself, checked in, so the ar reader is also
+/// tested against an archive this repo did not write: filled-in header fields
+/// and a `control.tar.xz` member ahead of `data.tar.xz`. Rebuilt by
+/// `fixtures/make-deb.sh`; see `fixtures/README.md`.
+#[test]
+fn a_deb_from_dpkg_deb_unpacks() {
+    let deb = include_bytes!("fixtures/achilles-fixture_1.0.0_all.deb");
+    assert_eq!(
+        pkg::sniff(deb, "achilles-fixture_1.0.0_all.deb"),
+        Some(Format::Deb)
+    );
+
+    let (files, links) = collect(deb, Format::Deb);
+    let expected: BTreeMap<String, Vec<u8>> = [
+        ("usr/bin/hello", &b"#!/bin/sh\necho hello\n"[..]),
+        (
+            "usr/share/doc/achilles-fixture/README",
+            &b"fixture readme\n"[..],
+        ),
+    ]
+    .into_iter()
+    .map(|(path, body)| (path.to_string(), body.to_vec()))
+    .collect();
+    assert_eq!(files, expected);
+    assert_eq!(links.get("usr/bin/hi").map(String::as_str), Some("hello"));
+}
+
 #[test]
 fn a_compressed_tarball_round_trips() {
     if tool_missing("tar") {
