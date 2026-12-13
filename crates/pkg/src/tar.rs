@@ -33,7 +33,7 @@ pub fn unpack(
     // AppleDouble `._<name>` members, which macOS `tar` adds beside any file
     // that has extended attributes. They hold metadata, not content, and an
     // application tree has no use for them; reported once at the end.
-    let mut apple_double = 0usize;
+    let mut apple_double: Vec<String> = Vec::new();
 
     while let Some(header) = bytes.get(pos..pos + BLOCK) {
         pos += BLOCK;
@@ -84,10 +84,6 @@ pub fn unpack(
 
         let name = long_name.take().unwrap_or_else(|| ustar_name(header));
         let link = long_link.take();
-        if is_apple_double(&name) {
-            apple_double += 1;
-            continue;
-        }
         let Some(path) = join_safe(base, &name) else {
             out.warnings
                 .push(format!("skipped tar entry with an unsafe path: {name}"));
@@ -111,6 +107,10 @@ pub fn unpack(
                 sink.symlink(&path, &target)?;
             }
             b'0' | 0 | b'7' => {
+                if is_apple_double(&name) {
+                    apple_double.push(name);
+                    continue;
+                }
                 account(out, data.len())?;
                 sink.file(&path, data.to_vec(), mode)?;
             }
@@ -119,12 +119,27 @@ pub fn unpack(
         }
     }
 
-    if apple_double > 0 {
-        out.warnings.push(format!(
-            "skipped {apple_double} macOS AppleDouble `._*` metadata entries"
-        ));
+    if !apple_double.is_empty() {
+        out.warnings.push(apple_double_warning(&apple_double));
     }
     finish(saw_member, out, "no readable members")
+}
+
+/// One warning for all the AppleDouble members skipped, naming the first few
+/// so a genuine `._`-prefixed file that went missing can be traced.
+fn apple_double_warning(names: &[String]) -> String {
+    const SHOWN: usize = 5;
+    let shown = names[..names.len().min(SHOWN)].join(", ");
+    let more = names.len().saturating_sub(SHOWN);
+    let tail = if more > 0 {
+        format!(" and {more} more")
+    } else {
+        String::new()
+    };
+    format!(
+        "macOS AppleDouble `._*` metadata entries skipped: {} ({shown}{tail})",
+        names.len()
+    )
 }
 
 /// True for an AppleDouble companion entry: the final path component starts
@@ -313,7 +328,34 @@ mod tests {
         assert_eq!(out.files, 1);
         assert_eq!(
             out.warnings,
-            vec!["skipped 2 macOS AppleDouble `._*` metadata entries".to_string()]
+            vec![
+                "macOS AppleDouble `._*` metadata entries skipped: 2 (./app/._foo, ./app/._bar)"
+                    .to_string()
+            ]
+        );
+    }
+
+    #[test]
+    fn apple_double_skip_only_applies_to_regular_files() {
+        let mut archive = member("./app/._cache/", b'5', "", b"");
+        archive.extend(member("./app/._cache/data", b'0', "", b"x"));
+        archive.extend(member("./app/._link", b'2', "data", b""));
+        archive.extend(vec![0u8; BLOCK * 2]);
+
+        let (sink, out) = run(&archive);
+        assert_eq!(sink.entries.len(), 3);
+        assert_eq!(sink.entries[0], Entry::Dir("/scan/app/._cache".into()));
+        assert_eq!(sink.entries[1].path(), Path::new("/scan/app/._cache/data"));
+        assert_eq!(sink.entries[2].path(), Path::new("/scan/app/._link"));
+        assert!(out.warnings.is_empty());
+    }
+
+    #[test]
+    fn apple_double_warning_names_at_most_five() {
+        let names: Vec<String> = (0..7).map(|i| format!("._f{i}")).collect();
+        assert_eq!(
+            apple_double_warning(&names),
+            "macOS AppleDouble `._*` metadata entries skipped: 7 (._f0, ._f1, ._f2, ._f3, ._f4 and 2 more)"
         );
     }
 
