@@ -40,10 +40,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: install Rust stable
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: ${{ matrix.target || '' }}
+      # Same compiler CI tested with: rustup reads rust-toolchain.toml when
+      # given no version.
+      - name: install the pinned Rust toolchain
+        run: rustup toolchain install --no-self-update
+      - if: matrix.target
+        run: rustup target add ${{ matrix.target }}
 
       - name: Rust cache
         uses: Swatinem/rust-cache@v2
