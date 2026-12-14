@@ -104,23 +104,60 @@ fn nwjs_fixture() {
     assert_eq!(d.versions.nwjs.as_deref(), Some("0.83.0"));
 }
 
+/// A Chrome.app with one `Versions/<v>` directory per entry in `installed` and
+/// `Versions/Current` pointing at `current`.
+///
+/// Chrome-family frameworks name each installed version's directory after the
+/// version itself (e.g. `Versions/147.0.7727.101`), with a `Current` symlink
+/// pointing at the live one — not the generic `Versions/A` that ordinary Apple
+/// frameworks use. The detector reads `Versions/Current` first, so the fixture
+/// must build that layout for the version to resolve.
+fn chrome_with_versions(name: &str, installed: &[&str], current: &str) -> PathBuf {
+    let app = tempdir(name).join("Chrome.app");
+    write_bundle_plist(&app, "com.google.Chrome", "Google Chrome");
+    let versions = app.join("Contents/Frameworks/Google Chrome Framework.framework/Versions");
+    for v in installed {
+        write_framework_plist(&versions.join(v).join("Resources"), v);
+    }
+    std::os::unix::fs::symlink(current, versions.join("Current")).unwrap();
+    app
+}
+
 #[test]
 fn chromium_browser_fixture() {
-    // Chrome-family frameworks name each installed version's directory after the
-    // version itself (e.g. `Versions/147.0.7727.101`), with a `Current` symlink
-    // pointing at the live one — not the generic `Versions/A` that ordinary Apple
-    // frameworks use. The detector reads `Versions/Current` first, so the fixture
-    // must build that layout for the version to resolve.
-    let app = tempdir("chrome").join("Chrome.app");
-    write_bundle_plist(&app, "com.google.Chrome", "Google Chrome");
     let version = "147.0.7727.101";
-    let versions = app.join("Contents/Frameworks/Google Chrome Framework.framework/Versions");
-    write_framework_plist(&versions.join(version).join("Resources"), version);
-    std::os::unix::fs::symlink(version, versions.join("Current")).unwrap();
+    let app = chrome_with_versions("chrome", &[version], version);
 
     let d = detect(&app).unwrap();
     assert_eq!(d.framework, Framework::ChromiumBrowser);
     assert_eq!(d.versions.chromium.as_deref(), Some(version));
+}
+
+#[test]
+fn chromium_browser_fixture_ignores_older_leftover() {
+    // After an update Chrome leaves the previous version's directory beside the
+    // new one. With only one directory any lookup passes; with two, a reader that
+    // takes whichever directory it lists first can report the stale version
+    // (APFS lists these names with 146 first).
+    let current = "147.0.7727.101";
+    let app = chrome_with_versions("chrome-older", &["146.0.7680.80", current], current);
+
+    let d = detect(&app).unwrap();
+    assert_eq!(d.framework, Framework::ChromiumBrowser);
+    assert_eq!(d.versions.chromium.as_deref(), Some(current));
+}
+
+#[test]
+fn chromium_browser_fixture_prefers_current_over_newer_directory() {
+    // A directory newer than `Current`, as when an update is on disk but Chrome
+    // has not relaunched into it. The highest-directory fallback gives the
+    // wrong answer here, so this passes only if `Current` is read first.
+    let current = "147.0.7727.101";
+    let app = chrome_with_versions("chrome-newer", &[current, "147.0.7727.200"], current);
+
+    let d = detect(&app).unwrap();
+    assert_eq!(d.framework, Framework::ChromiumBrowser);
+    assert_eq!(d.versions.chromium.as_deref(), Some(current));
 }
 
 #[test]
