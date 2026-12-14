@@ -5,6 +5,10 @@ on:
     branches: [main]
   pull_request:
 
+# Builds and tests only; the token never needs to write.
+permissions:
+  contents: read
+
 jobs:
   native:
     name: native build + test
@@ -31,6 +35,10 @@ jobs:
   wasm:
     name: wasm build
     runs-on: ubuntu-latest
+    env:
+      # Bump on purpose, in its own commit, in ci.yml and pages.yml
+      # together; the cache key follows it.
+      WASM_PACK_VERSION: 0.13.1
     steps:
       - uses: actions/checkout@v7
       - run: rustup target add wasm32-unknown-unknown
@@ -43,8 +51,22 @@ jobs:
             target/
           key: ${{ runner.os }}-cargo-${{ github.job }}-${{ hashFiles('**/Cargo.lock') }}
           restore-keys: ${{ runner.os }}-cargo-${{ github.job }}-
+      # A pinned wasm-pack, built from crates.io with --locked (no curl | sh).
+      # Restore and save are separate so the binary is kept even if a later
+      # step fails; bump WASM_PACK_VERSION on purpose.
+      - id: cache-wasm-pack
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/.cargo/bin/wasm-pack
+          key: ${{ runner.os }}-wasm-pack-${{ env.WASM_PACK_VERSION }}
       - name: Install wasm-pack
-        run: curl https://rustwasm.github.io/wasm-pack/installer/init.sh -sSf | sh
+        if: steps.cache-wasm-pack.outputs.cache-hit != 'true'
+        run: cargo install wasm-pack --version "$WASM_PACK_VERSION" --locked
+      - if: steps.cache-wasm-pack.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ~/.cargo/bin/wasm-pack
+          key: ${{ steps.cache-wasm-pack.outputs.cache-primary-key }}
       - name: Build the web package
         run: ./scripts/build-web.sh --release
       - name: Type-check the analysis crates for wasm
