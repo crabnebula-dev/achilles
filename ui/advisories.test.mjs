@@ -63,6 +63,13 @@ test("missing fields are filled from another copy", () => {
   assert.equal(a.summary, "Memory corruption in WebKit.");
 });
 
+test("the highest fix version wins, whichever copy arrives first", () => {
+  const lower = { id: "CVE-2026-0001", source: "euvd", fixed_in: "1.2.5" };
+  const higher = { id: "CVE-2026-0001", source: "nvd", fixed_in: "2.0.10" };
+  assert.equal(uniqueAdvisories([lower, higher])[0].fixed_in, "2.0.10");
+  assert.equal(uniqueAdvisories([higher, lower])[0].fixed_in, "2.0.10");
+});
+
 test("the input records are left untouched", () => {
   const input = [
     { id: "GHSA-28m8-9j7v-x499", aliases: ["CVE-2022-39215"], severity: "low" },

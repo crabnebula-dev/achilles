@@ -112,7 +112,7 @@ pub async fn lookup(
     let advisories: Vec<Advisory> = entries
         .into_iter()
         .filter(|entry| affects(entry, version))
-        .map(to_advisory)
+        .map(|entry| to_advisory(entry, version))
         .collect();
 
     cache::put(&cache_key, &advisories);
@@ -261,20 +261,32 @@ fn version_token(s: &str) -> Option<String> {
     (components >= 2 && trimmed.chars().any(|c| c.is_ascii_digit())).then(|| trimmed.to_string())
 }
 
-/// The tightest fix ceiling across an entry's products, for [`Advisory::fixed_in`].
-fn entry_ceiling(entry: &Entry) -> Option<String> {
+/// The fix ceiling that applies to `version`, for [`Advisory::fixed_in`].
+///
+/// An entry can list several release lines, each with its own fix. Only the
+/// ranges that cover `version` count, and the tightest of those wins — the
+/// lowest fix across the whole entry may belong to a line below the one in
+/// use. `None` when `version` matches only as an exact build: the entry then
+/// states no fix for it.
+fn entry_ceiling(entry: &Entry, version: &str) -> Option<String> {
     entry
         .products
         .iter()
-        .filter_map(|p| match parse_range(p.product_version.as_deref()?) {
-            Affected::Below(up) | Affected::Range(_, up) => Some(up),
-            Affected::Exact(_) | Affected::Unknown => None,
+        .filter_map(|p| {
+            let range = parse_range(p.product_version.as_deref()?);
+            if !range_contains(&range, version) {
+                return None;
+            }
+            match range {
+                Affected::Below(up) | Affected::Range(_, up) => Some(up),
+                Affected::Exact(_) | Affected::Unknown => None,
+            }
         })
         .min_by(|a, b| version::cmp(a, b))
 }
 
-fn to_advisory(entry: Entry) -> Advisory {
-    let fixed_in = entry_ceiling(&entry);
+fn to_advisory(entry: Entry, version: &str) -> Advisory {
+    let fixed_in = entry_ceiling(&entry, version);
     let aliases: Vec<String> = entry
         .aliases
         .as_deref()
@@ -380,7 +392,7 @@ pub(crate) mod snapshot {
             .unwrap_or_default()
             .into_iter()
             .filter(|entry| super::affects(entry, version))
-            .map(super::to_advisory)
+            .map(|entry| super::to_advisory(entry, version))
             .collect()
     }
 }
@@ -464,6 +476,47 @@ mod tests {
             ],
             ..product("")
         };
-        assert_eq!(entry_ceiling(&e), Some("100.0.0.0".into()));
+        assert_eq!(entry_ceiling(&e, "90.0.0.0"), Some("100.0.0.0".into()));
+    }
+
+    #[test]
+    fn ceiling_follows_the_release_line_in_use() {
+        // One CVE, two release lines: fixed in 1.2.5 and in 2.0.3.
+        let e = Entry {
+            products: vec![
+                Product {
+                    product_version: Some("1.2.0 <1.2.5".into()),
+                },
+                Product {
+                    product_version: Some("2.0.0 <2.0.3".into()),
+                },
+            ],
+            ..product("")
+        };
+        // On the higher line the fix is 2.0.3, not the lowest in the record.
+        assert_eq!(entry_ceiling(&e, "2.0.1"), Some("2.0.3".into()));
+        assert_eq!(
+            to_advisory(e.clone(), "2.0.1").fixed_in.as_deref(),
+            Some("2.0.3")
+        );
+        assert_eq!(entry_ceiling(&e, "1.2.1"), Some("1.2.5".into()));
+    }
+
+    #[test]
+    fn no_ceiling_when_only_an_exact_build_matches() {
+        // 1.2.3 is listed as affected with no fix; 2.0.3 fixes another line.
+        let e = Entry {
+            products: vec![
+                Product {
+                    product_version: Some("1.2.3".into()),
+                },
+                Product {
+                    product_version: Some("2.0.0 <2.0.3".into()),
+                },
+            ],
+            ..product("")
+        };
+        assert!(affects(&e, "1.2.3"));
+        assert_eq!(entry_ceiling(&e, "1.2.3"), None);
     }
 }
