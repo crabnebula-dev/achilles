@@ -373,12 +373,12 @@ fn unpacking_a_package_leaves_a_tree_the_app_search_can_read() {
         header[257..263].copy_from_slice(b"ustar\0");
         archive.extend_from_slice(&header);
         archive.extend_from_slice(body);
-        archive.extend(std::iter::repeat(0).take((512 - body.len() % 512) % 512));
+        archive.extend(std::iter::repeat_n(0, (512 - body.len() % 512) % 512));
     };
     member("./usr/bin/foo", b'0', &elf(1024));
     member("./opt/Foo/foo", b'0', &elf(120_000));
     member("./opt/Foo/resources/app.asar", b'0', b"asar-bytes");
-    archive.extend(std::iter::repeat(0).take(1024));
+    archive.extend(std::iter::repeat_n(0, 1024));
 
     assert_eq!(
         pkg::sniff(&archive, "foo.tar"),

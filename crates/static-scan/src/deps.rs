@@ -113,12 +113,20 @@ fn lock_license(entry: &serde_json::Value) -> Option<String> {
     let v = entry.get("license").or_else(|| entry.get("licenses"))?;
     let s = match v {
         serde_json::Value::String(s) => s.trim().to_string(),
-        serde_json::Value::Object(o) => o.get("type").and_then(|t| t.as_str()).unwrap_or("").trim().to_string(),
+        serde_json::Value::Object(o) => o
+            .get("type")
+            .and_then(|t| t.as_str())
+            .unwrap_or("")
+            .trim()
+            .to_string(),
         serde_json::Value::Array(a) => a
             .iter()
             .filter_map(|e| match e {
                 serde_json::Value::String(s) => Some(s.trim().to_string()),
-                serde_json::Value::Object(o) => o.get("type").and_then(|t| t.as_str()).map(|s| s.trim().to_string()),
+                serde_json::Value::Object(o) => o
+                    .get("type")
+                    .and_then(|t| t.as_str())
+                    .map(|s| s.trim().to_string()),
                 _ => None,
             })
             .collect::<Vec<_>>()

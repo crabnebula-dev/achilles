@@ -206,16 +206,62 @@ fn classify_id(id: &str) -> LicenseClass {
     ];
     // Weak / file-level copyleft.
     const WEAK: &[&str] = &[
-        "lgpl-2.0", "lgpl-2.1", "lgpl-3.0", "mpl-1.0", "mpl-1.1", "mpl-2.0", "epl-1.0", "epl-2.0",
-        "cddl-1.0", "cddl-1.1", "eupl-1.1", "eupl-1.2", "osl-3.0", "ms-rl", "cecill-2.1",
+        "lgpl-2.0",
+        "lgpl-2.1",
+        "lgpl-3.0",
+        "mpl-1.0",
+        "mpl-1.1",
+        "mpl-2.0",
+        "epl-1.0",
+        "epl-2.0",
+        "cddl-1.0",
+        "cddl-1.1",
+        "eupl-1.1",
+        "eupl-1.2",
+        "osl-3.0",
+        "ms-rl",
+        "cecill-2.1",
     ];
     // Permissive.
     const PERMISSIVE: &[&str] = &[
-        "mit", "mit-0", "x11", "isc", "apache-2.0", "apache-1.1", "bsd-2-clause", "bsd-3-clause",
-        "bsd-3-clause-clear", "bsd-4-clause", "0bsd", "bsd-0", "zlib", "libpng", "unlicense",
-        "wtfpl", "bsl-1.0", "boost", "postgresql", "python-2.0", "psf-2.0", "cc0-1.0", "ncsa",
-        "openssl", "ssleay", "ruby", "artistic-2.0", "zpl-2.1", "ofl-1.1", "beerware", "curl",
-        "cc-by-4.0", "cc-by-3.0", "mpich2", "vim", "unicode-dfs-2016", "unicode-3.0", "blueoak-1.0.0",
+        "mit",
+        "mit-0",
+        "x11",
+        "isc",
+        "apache-2.0",
+        "apache-1.1",
+        "bsd-2-clause",
+        "bsd-3-clause",
+        "bsd-3-clause-clear",
+        "bsd-4-clause",
+        "0bsd",
+        "bsd-0",
+        "zlib",
+        "libpng",
+        "unlicense",
+        "wtfpl",
+        "bsl-1.0",
+        "boost",
+        "postgresql",
+        "python-2.0",
+        "psf-2.0",
+        "cc0-1.0",
+        "ncsa",
+        "openssl",
+        "ssleay",
+        "ruby",
+        "artistic-2.0",
+        "zpl-2.1",
+        "ofl-1.1",
+        "beerware",
+        "curl",
+        "cc-by-4.0",
+        "cc-by-3.0",
+        "mpich2",
+        "vim",
+        "unicode-dfs-2016",
+        "unicode-3.0",
+        "blueoak-1.0.0",
     ];
 
     if PERMISSIVE.contains(&base.as_str()) {
@@ -246,19 +292,34 @@ fn fold_id(id: &str) -> String {
 pub fn runtime_license(framework: &str) -> Option<(&'static str, Option<&'static str>)> {
     let v = match framework {
         "electron" => ("MIT", None),
-        "chromium" | "chromiumbrowser" => ("BSD-3-Clause", Some("plus bundled third-party — see Chromium notices")),
+        "chromium" | "chromiumbrowser" => (
+            "BSD-3-Clause",
+            Some("plus bundled third-party — see Chromium notices"),
+        ),
         "cef" => ("BSD-3-Clause", None),
         "node" => ("MIT", None),
         "tauri" => ("MIT OR Apache-2.0", None),
         "deno" => ("MIT", None),
         "nwjs" => ("MIT", None),
         "flutter" => ("BSD-3-Clause", None),
-        "qt" => ("LGPL-3.0-or-later", Some("open-source Qt is LGPLv3 / GPL; commercial license also available")),
+        "qt" => (
+            "LGPL-3.0-or-later",
+            Some("open-source Qt is LGPLv3 / GPL; commercial license also available"),
+        ),
         "reactnative" | "react_native" => ("MIT", None),
         "wails" => ("MIT", None),
-        "sciter" => ("unknown", Some("proprietary engine — free/commercial licensing")),
-        "java" => ("GPL-2.0-only WITH Classpath-exception-2.0", Some("OpenJDK — Classpath exception relaxes linking")),
-        "safari" | "webkit" => ("LGPL-2.1-or-later AND BSD-2-Clause", Some("system WebKit component")),
+        "sciter" => (
+            "unknown",
+            Some("proprietary engine — free/commercial licensing"),
+        ),
+        "java" => (
+            "GPL-2.0-only WITH Classpath-exception-2.0",
+            Some("OpenJDK — Classpath exception relaxes linking"),
+        ),
+        "safari" | "webkit" => (
+            "LGPL-2.1-or-later AND BSD-2-Clause",
+            Some("system WebKit component"),
+        ),
         _ => return None,
     };
     Some(v)
@@ -272,7 +333,10 @@ pub fn native_library_license(name: &str) -> Option<(&'static str, Option<&'stat
         "LibreSSL" => ("OpenSSL AND ISC", None),
         "GnuTLS" => ("LGPL-2.1-or-later", None),
         "libgcrypt" => ("LGPL-2.1-or-later", None),
-        "wolfSSL" => ("GPL-2.0-or-later", Some("dual-licensed — GPLv2 or commercial")),
+        "wolfSSL" => (
+            "GPL-2.0-or-later",
+            Some("dual-licensed — GPLv2 or commercial"),
+        ),
         "libsodium" => ("ISC", None),
         "mbedTLS" => ("Apache-2.0", None),
         "nss" | "NSS" => ("MPL-2.0", None),
@@ -313,7 +377,10 @@ pub fn rust_component(name: &str, version: Option<String>, license: &str) -> Lic
 }
 
 /// Aggregate components + discovered notice files into a full composition.
-pub fn compose(mut components: Vec<LicenseComponent>, notice_files: Vec<String>) -> LicenseComposition {
+pub fn compose(
+    mut components: Vec<LicenseComponent>,
+    notice_files: Vec<String>,
+) -> LicenseComposition {
     // Stable, readable order: by source, then name.
     components.sort_by(|a, b| {
         (a.source as u8, a.name.to_lowercase()).cmp(&(b.source as u8, b.name.to_lowercase()))
@@ -334,7 +401,11 @@ pub fn compose(mut components: Vec<LicenseComponent>, notice_files: Vec<String>)
 
     let mut by_license: Vec<LicenseCount> = counts
         .into_iter()
-        .map(|(license, (class, count))| LicenseCount { license, class, count })
+        .map(|(license, (class, count))| LicenseCount {
+            license,
+            class,
+            count,
+        })
         .collect();
     by_license.sort_by(|a, b| b.count.cmp(&a.count).then(a.license.cmp(&b.license)));
 
@@ -385,7 +456,10 @@ mod tests {
     fn or_takes_least_restrictive() {
         // Dual license: pick the permissive branch.
         assert_eq!(classify("MIT OR Apache-2.0"), LicenseClass::Permissive);
-        assert_eq!(classify("GPL-2.0-or-later OR MIT"), LicenseClass::Permissive);
+        assert_eq!(
+            classify("GPL-2.0-or-later OR MIT"),
+            LicenseClass::Permissive
+        );
         // WITH exception folds onto the base.
         assert_eq!(
             classify("GPL-2.0-only WITH Classpath-exception-2.0"),
@@ -395,7 +469,10 @@ mod tests {
 
     #[test]
     fn and_takes_most_restrictive() {
-        assert_eq!(classify("MIT AND GPL-3.0-only"), LicenseClass::StrongCopyleft);
+        assert_eq!(
+            classify("MIT AND GPL-3.0-only"),
+            LicenseClass::StrongCopyleft
+        );
         assert_eq!(classify("(MIT AND BSD-3-Clause)"), LicenseClass::Permissive);
     }
 
