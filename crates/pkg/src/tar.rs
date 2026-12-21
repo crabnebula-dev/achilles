@@ -32,7 +32,8 @@ pub fn unpack(
     let mut saw_member = false;
     // AppleDouble `._<name>` members, which macOS `tar` adds beside any file
     // that has extended attributes. They hold metadata, not content, and an
-    // application tree has no use for them; reported once at the end.
+    // application tree has no use for them; reported once at the end. A
+    // `._` file whose data is not AppleDouble is kept and scanned.
     let mut apple_double: Vec<String> = Vec::new();
 
     while let Some(header) = bytes.get(pos..pos + BLOCK) {
@@ -107,7 +108,7 @@ pub fn unpack(
                 sink.symlink(&path, &target)?;
             }
             b'0' | 0 | b'7' => {
-                if is_apple_double(&name) {
+                if is_apple_double(&name, data) {
                     apple_double.push(name);
                     continue;
                 }
@@ -142,14 +143,20 @@ fn apple_double_warning(names: &[String]) -> String {
     )
 }
 
-/// True for an AppleDouble companion entry: the final path component starts
-/// with `._`, which is how macOS `tar` stores a file's extended attributes.
-fn is_apple_double(name: &str) -> bool {
-    Path::new(name)
-        .file_name()
-        .and_then(|n| n.to_str())
-        .map(|n| n.starts_with("._"))
-        .unwrap_or(false)
+/// The four bytes every AppleDouble file starts with.
+const APPLE_DOUBLE_MAGIC: [u8; 4] = [0x00, 0x05, 0x16, 0x07];
+
+/// True for an AppleDouble companion entry, which is how macOS `tar` stores a
+/// file's extended attributes: the final path component starts with `._` and
+/// the data starts with the AppleDouble magic. The name alone is not enough:
+/// a real file named `._something.js` must still be scanned.
+fn is_apple_double(name: &str, data: &[u8]) -> bool {
+    data.starts_with(&APPLE_DOUBLE_MAGIC)
+        && Path::new(name)
+            .file_name()
+            .and_then(|n| n.to_str())
+            .map(|n| n.starts_with("._"))
+            .unwrap_or(false)
 }
 
 fn finish(saw_member: bool, _out: &mut Unpacked, why: &str) -> Result<(), PkgError> {
@@ -347,6 +354,19 @@ mod tests {
         assert_eq!(sink.entries[0], Entry::Dir("/scan/app/._cache".into()));
         assert_eq!(sink.entries[1].path(), Path::new("/scan/app/._cache/data"));
         assert_eq!(sink.entries[2].path(), Path::new("/scan/app/._link"));
+        assert!(out.warnings.is_empty());
+    }
+
+    #[test]
+    fn dot_underscore_files_without_apple_double_data_are_scanned() {
+        let mut archive = member("./app/._payload", b'0', "", b"module.exports = 1;");
+        archive.extend(vec![0u8; BLOCK * 2]);
+
+        let (sink, out) = run(&archive);
+        assert_eq!(sink.entries.len(), 1);
+        assert!(matches!(&sink.entries[0], Entry::File { path, data, .. }
+            if path == Path::new("/scan/app/._payload") && data == b"module.exports = 1;"));
+        assert_eq!(out.files, 1);
         assert!(out.warnings.is_empty());
     }
 
