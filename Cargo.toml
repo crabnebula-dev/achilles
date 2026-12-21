@@ -37,7 +37,7 @@ pelite = { version = "0.10", default-features = false, features = ["derive_pod"]
 winreg = "0.52"
 # Parse the embedded Authenticode PKCS#7 to read the signer certificate
 cms = "0.2"
-x509-cert = "0.2"
+x509-cert = "0.3"
 # Win32 APIs: Authenticode trust verification (WinVerifyTrust) and resolving
 # Start Menu / Startup `.lnk` shortcuts via the Shell COM API (IShellLinkW).
 windows = { version = "0.58", features = [
