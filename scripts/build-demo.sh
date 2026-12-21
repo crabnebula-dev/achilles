@@ -15,8 +15,17 @@ out="$root/docs/browser"
 rm -rf "$out"
 mkdir -p "$out"
 
+# CI only: fail on a stale Cargo.lock instead of rewriting it (see ci.yml).
+# wasm-pack runs a plain `cargo metadata` before its build, which could
+# update the lockfile first, so check it up front as well.
+if [ -n "${CI:-}" ]; then
+  cargo metadata --locked --format-version 1 \
+    --manifest-path "$root/Cargo.toml" >/dev/null
+fi
+
 # Optimised wasm (release + wasm-opt → a few MB, vs ~10 MB debug) into pkg/.
-wasm-pack build "$root/crates/achilles-wasm" --release --target web --out-dir "$out/pkg"
+wasm-pack build "$root/crates/achilles-wasm" --release --target web --out-dir "$out/pkg" \
+  ${CI:+-- --locked}
 
 # wasm-pack drops a `pkg/.gitignore` of `*`; remove it so the built artifacts are
 # actually committed (Pages serves committed files). Drop the non-runtime files

@@ -6,6 +6,43 @@ on:
   pull_request:
 
 jobs:
+  # macOS is the main platform and has its own code paths (app scanning,
+  # the netmon helper, the app's helper_mac), so run the whole workspace
+  # here, the desktop app included.
+  macos:
+    name: macOS test
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry/index/
+            ~/.cargo/registry/cache/
+            ~/.cargo/git/db/
+            target/
+          key: ${{ runner.os }}-cargo-${{ github.job }}-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: ${{ runner.os }}-cargo-${{ github.job }}-
+      # The app lists the netmon helper as a macOS sidecar
+      # (tauri.macos.conf.json), and its build script fails if the binary is
+      # missing, so stage a debug build of it first.
+      - name: Stage the netmon helper
+        env:
+          TAURI_ENV_DEBUG: "true"
+        run: bash scripts/stage-netmon-helper.sh
+      - run: cargo test --locked --workspace
+
+  js:
+    name: JavaScript tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+      # The UI's own unit tests (node:test); no npm dependencies to install.
+      - run: node --test ui/*.test.mjs
+
   native:
     name: native build + test
     runs-on: ubuntu-latest
@@ -26,7 +63,38 @@ jobs:
       # `achilles` package) needs webkit2gtk etc., so exclude it from the
       # regression gate — this run verifies the wasm refactor didn't change
       # native behaviour of the shared crates.
-      - run: cargo test --workspace --exclude achilles
+      #
+      # --locked: test the dependency versions in the reviewed Cargo.lock; a
+      # lockfile that is out of date fails here instead of being rewritten.
+      - run: cargo test --locked --workspace --exclude achilles
+
+  app:
+    name: desktop app check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry/index/
+            ~/.cargo/registry/cache/
+            ~/.cargo/git/db/
+            target/
+          key: ${{ runner.os }}-cargo-${{ github.job }}-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: ${{ runner.os }}-cargo-${{ github.job }}-
+      # The system libraries Tauri needs to compile on Linux (WebKitGTK and
+      # friends), as in Tauri's own prerequisites list.
+      - name: Install Linux dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libwebkit2gtk-4.1-dev libayatana-appindicator3-dev \
+            librsvg2-dev libxdo-dev libssl-dev
+      # Compile the `achilles` package (src-tauri), which the native job
+      # excludes and which otherwise is first built at publish time. The
+      # netmon helper is a macOS-only sidecar (tauri.macos.conf.json), so
+      # nothing needs staging here.
+      - run: cargo check --locked -p achilles
 
   wasm:
     name: wasm build
@@ -48,4 +116,4 @@ jobs:
       - name: Build the web package
         run: ./scripts/build-web.sh --release
       - name: Type-check the analysis crates for wasm
-        run: cargo check --target wasm32-unknown-unknown -p achilles-wasm
+        run: cargo check --locked --target wasm32-unknown-unknown -p achilles-wasm
