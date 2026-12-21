@@ -1,5 +1,10 @@
 # Version updates. Security updates are switched on in the repository
 # settings and arrive regardless of this file.
+#
+# Dependabot is the update tool for this repository. renovate.json5 stays
+# because it adopts the org's shared Renovate preset, but Renovate is not
+# enabled here and has never opened a pull request. If it is enabled, delete
+# this file so the two tools do not open the same updates.
 version: 2
 updates:
   # Rust dependencies (the workspace's Cargo.toml and Cargo.lock).
