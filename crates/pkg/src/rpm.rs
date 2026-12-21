@@ -165,7 +165,7 @@ mod tests {
         let mut out = LEAD_MAGIC.to_vec();
         out.resize(LEAD_LEN, 0);
         out.extend(header(&[(1000, "sig")])); // signature header
-        while out.len() % 8 != 0 {
+        while !out.len().is_multiple_of(8) {
             out.push(0);
         }
         out.extend(header(main));

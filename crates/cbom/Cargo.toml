@@ -11,7 +11,6 @@ description = "Cryptography Bill of Materials — aggregate crypto evidence into
 [dependencies]
 serde.workspace = true
 serde_json.workspace = true
-thiserror.workspace = true
 # Static binary crypto evidence: linked-library imports (goblin) + string/symbol
 # scanning (mmap + memchr) + version-banner extraction (regex).
 goblin.workspace = true
