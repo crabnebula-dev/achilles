@@ -150,7 +150,7 @@ impl Device {
     fn current() -> Self {
         Self {
             id: device_id(),
-            hostname: whoami::fallible::hostname().unwrap_or_else(|_| "unknown".to_string()),
+            hostname: whoami::hostname().unwrap_or_else(|_| "unknown".to_string()),
             os: std::env::consts::OS.to_string(),
             arch: std::env::consts::ARCH.to_string(),
             app_version: env!("CARGO_PKG_VERSION").to_string(),

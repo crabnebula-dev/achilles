@@ -18,8 +18,22 @@ updates:
     # breaking and still land in this group: if it does not compile, ask
     # Dependabot to ignore it here and update that crate on its own.
     groups:
+      # The oxc crates share types, so they only compile at the same version.
+      # Listed first: a dependency joins the first group it matches.
+      oxc:
+        patterns: ["oxc_*"]
       cargo-minor-and-patch:
         update-types: [minor, patch]
+    ignore:
+      # Newer oxc needs a newer Rust than our minimum: 0.126 is the last to
+      # support 1.92, and 0.138 needs 1.94. Remove when `rust-version` in
+      # Cargo.toml is raised.
+      - dependency-name: "oxc_*"
+        versions: [">=0.127"]
+      # `cms` 0.2 needs x509-cert 0.2. Remove when a stable `cms` 0.3 is out
+      # and update the two together.
+      - dependency-name: "x509-cert"
+        versions: [">=0.3"]
 
   # The actions the workflows use, e.g. actions/checkout@v4 -> v7.
   - package-ecosystem: github-actions
