@@ -2,15 +2,56 @@ name: Publish
 on:
   workflow_dispatch:
 
+# A second publish waits for the running one: cancelling it partway could
+# leave a half-made draft release.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
+
+# The release goes to CrabNebula Cloud with CN_API_KEY, not through the
+# GitHub token, so the token only needs to read the repository.
+permissions:
+  contents: read
 
 env:
   CN_APPLICATION: "crabnebula/achilles"
 
 jobs:
+  # Publish only a commit the CI and Lint workflows have passed on (their
+  # push run on main, or their pull request run).
+  require-ci:
+    name: require passing CI, Lint and Audit runs
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+    # CI and Lint run on every commit, so both must have passed on this one.
+    # Audit runs only when dependencies change and once a day, so most
+    # commits have no run of their own: its latest run on main must have
+    # passed instead, so no release goes out while a known advisory is open.
+    # MSRV is not required: it checks the oldest supported Rust, and the
+    # release is built with the pinned toolchain.
+    steps:
+      - run: |
+          set -euo pipefail
+          for workflow in ci.yml lint.yml; do
+            passed=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow "$workflow" \
+              --commit "$GITHUB_SHA" --status success --json databaseId --jq length)
+            if [ "$passed" -eq 0 ]; then
+              echo "::error::$workflow has not passed for $GITHUB_SHA; not publishing."
+              exit 1
+            fi
+          done
+          audit=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow audit.yml \
+            --branch main --status completed --limit 1 --json conclusion --jq '.[0].conclusion // "none"')
+          if [ "$audit" != success ]; then
+            echo "::error::The latest audit.yml run on main is '$audit', not success; not publishing."
+            exit 1
+          fi
+
   draft:
+    needs: require-ci
     runs-on: ubuntu-22.04
 
     steps:
