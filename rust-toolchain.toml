@@ -1,0 +1,9 @@
+# The Rust version used by CI and by anyone running cargo in this repo.
+# rustup reads this file and installs the version if needed. Bump it on
+# purpose, in its own PR; the minimum we promise to support is
+# `rust-version` in Cargo.toml, checked by msrv.yml.
+[toolchain]
+channel = "1.100.1"
+components = ["rustfmt", "clippy"]
+# achilles-wasm builds for the browser (scripts/build-web.sh).
+targets = ["wasm32-unknown-unknown"]
