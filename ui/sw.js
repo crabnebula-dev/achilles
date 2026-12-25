@@ -12,6 +12,7 @@ const SHELL = [
   "./index.html",
   "./main.js",
   "./advisories.js",
+  "./scan-status.js",
   "./tauri-shim.js",
   "./euvd-updater.js",
   "./styles.css",

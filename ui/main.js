@@ -7,6 +7,7 @@
 //   3. Click a row → invoke `audit` + `cve_lookup`, show the detail panel.
 1
 import { severityRank, uniqueAdvisories } from "./advisories.js";
+import { formatRelativeTime, showScanDone } from "./scan-status.js";
 
 const { invoke, Channel } = window.__TAURI__.core;
 const { listen } = window.__TAURI__.event;
@@ -43,6 +44,14 @@ let activeCveTab = "runtime";
 function setStatus(text) {
   statusEl.textContent = text;
 }
+
+/** Updates the age of the last finished scan while #status still shows it. */
+let refreshScanDone = () => {};
+
+// Keep the "Nm ago" current, and correct as soon as the window is shown again
+// (webviews may pause timers while it is hidden).
+setInterval(() => refreshScanDone(), 30_000);
+document.addEventListener("visibilitychange", () => refreshScanDone());
 
 function escapeHtml(s) {
   return String(s).replace(/[&<>"']/g, (c) => ({
@@ -916,17 +925,6 @@ async function persistToJournal(det, dossier) {
     console.warn("journal_save failed", err);
     return null;
   }
-}
-
-function formatRelativeTime(iso) {
-  if (!iso) return "";
-  const then = Date.parse(iso);
-  if (Number.isNaN(then)) return iso;
-  const delta = Math.max(0, (Date.now() - then) / 1000);
-  if (delta < 60) return "just now";
-  if (delta < 3600) return `${Math.floor(delta / 60)}m ago`;
-  if (delta < 86_400) return `${Math.floor(delta / 3600)}h ago`;
-  return `${Math.floor(delta / 86_400)}d ago`;
 }
 
 /**
@@ -2555,7 +2553,7 @@ listen("scan_event", ({ payload }) => {
       setStatus(`${seenCount}/${expectedTotal} (errors present — see console)`);
       break;
     case "finished":
-      setStatus(`done: ${payload.count} bundles`);
+      refreshScanDone = showScanDone(statusEl, payload.count, new Date().toISOString());
       sortRowsInto(tbody);
       applyFilters();
       scanFinished = true;
