@@ -50,7 +50,7 @@ windows = { version = "0.58", features = [
 ] }
 # netmon: passive TLS-handshake parsing + packet capture for the network monitor
 etherparse = "0.16"
-md-5 = "0.10"
+md-5 = "0.11"
 async-trait = "0.1"
 tokio-util = "0.7"
 pcap = "2"
