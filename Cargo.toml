@@ -61,7 +61,7 @@ auditable-extract = "0.3"
 # `rust_backend` (miniz_oxide) is flate2's default; pinned explicitly because
 # the C backends can't link on wasm, where `pkg` needs it.
 flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
-toml = "0.8"
+toml = "1.1"
 # `pkg`: the decompressors behind the Linux package formats. All pure Rust, so
 # the readers compile into the wasm bundle (a C backend has no libc to link
 # against there) as well as the desktop build.
