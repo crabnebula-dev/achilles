@@ -87,7 +87,7 @@ zip = { version = "9.0.5", default-features = false, features = ["deflate"] }
 oxc_allocator = "0.126"
 oxc_ast = "0.126"
 oxc_ast_visit = "0.126"
-oxc_parser = "0.126"
+oxc_parser = "0.138"
 oxc_span = "0.126"
 # internal crates referenced across the workspace
 vfs = { path = "crates/vfs" }
