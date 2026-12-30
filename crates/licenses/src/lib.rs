@@ -129,7 +129,29 @@ pub struct LicenseComposition {
 /// Normalize a raw license value to a tidy display string. Handles empty /
 /// placeholder values and trims surrounding parens/whitespace.
 pub fn normalize_license(raw: &str) -> String {
-    let t = raw.trim().trim_matches(|c| c == '(' || c == ')').trim();
+    let mut t = raw.trim();
+    // Strip only pairs enclosing the whole expression. Track opening
+    // positions so even deeply nested input takes one pass.
+    if t.starts_with('(') && t.ends_with(')') {
+        let prefix = t.len()
+            - t.trim_start_matches(|c: char| c == '(' || c.is_whitespace())
+                .len();
+        let suffix = t
+            .trim_end_matches(|c: char| c == ')' || c.is_whitespace())
+            .len();
+        let mut opens = Vec::new();
+        for (end, c) in t.char_indices() {
+            if c == '(' {
+                opens.push(end);
+            } else if c == ')' {
+                let Some(start) = opens.pop() else { break };
+                if start < prefix && end >= suffix {
+                    t = t[start + 1..end].trim();
+                    break;
+                }
+            }
+        }
+    }
     if t.is_empty()
         || t.eq_ignore_ascii_case("unknown")
         || t.eq_ignore_ascii_case("unlicensed")
@@ -148,53 +170,53 @@ pub fn normalize_license(raw: &str) -> String {
 /// it); for `AND` the most restrictive does. `WITH` exceptions and version
 /// suffixes (`-only`, `-or-later`, trailing `+`) are folded onto the base id.
 pub fn classify(expr: &str) -> LicenseClass {
-    let expr = expr.trim();
-    if expr.is_empty() || expr.eq_ignore_ascii_case("unknown") {
-        return LicenseClass::Unknown;
-    }
-
-    let has_or = contains_op(expr, "OR");
-    let ids: Vec<LicenseClass> = split_ids(expr).map(classify_id).collect();
-    if ids.is_empty() {
-        return LicenseClass::Unknown;
-    }
-
-    if has_or {
-        // Least restrictive alternative — but only "fall through" to Unknown if
-        // every alternative is Unknown.
-        let known_min = ids
-            .iter()
-            .copied()
-            .filter(|c| *c != LicenseClass::Unknown)
-            .min_by_key(|c| c.rank());
-        known_min.unwrap_or(LicenseClass::Unknown)
-    } else {
-        // AND (or a single id): most restrictive component.
-        ids.into_iter().max_by_key(|c| c.rank()).unwrap()
-    }
-}
-
-/// Whether `expr` contains the boolean operator `op` as a standalone token.
-fn contains_op(expr: &str, op: &str) -> bool {
-    expr.split(|c: char| c.is_whitespace() || c == '(' || c == ')')
-        .any(|tok| tok.eq_ignore_ascii_case(op))
-}
-
-/// Split an SPDX expression into bare license ids (dropping operators/parens/
-/// `WITH` exceptions).
-fn split_ids(expr: &str) -> impl Iterator<Item = &str> {
-    expr.split(|c: char| c.is_whitespace() || c == '(' || c == ')')
-        .filter(|tok| {
-            !tok.is_empty()
-                && !tok.eq_ignore_ascii_case("OR")
-                && !tok.eq_ignore_ascii_case("AND")
-                && !tok.eq_ignore_ascii_case("WITH")
+    // Finish each AND chain before comparing it with earlier OR alternatives.
+    // Save the enclosing chain on a stack so nested metadata cannot exhaust
+    // the call stack.
+    let finish = |best, required: Option<LicenseClass>| {
+        std::cmp::min_by_key(best, required.unwrap_or(LicenseClass::Unknown), |c| {
+            c.rank()
         })
-        // After a `WITH`, the next token is an exception id — but for
-        // classification the base license already decided the class, and
-        // exception ids (LLVM-exception, Classpath-exception-2.0) won't match the
-        // table, landing as Unknown; drop obvious exception tokens.
-        .filter(|tok| !tok.to_ascii_lowercase().contains("exception"))
+    };
+    let mut groups = Vec::new();
+    let mut best = LicenseClass::Unknown;
+    let mut required: Option<LicenseClass> = None;
+    let spaced = expr.replace('(', " ( ").replace(')', " ) ");
+    let mut tokens = spaced.split_whitespace();
+    while let Some(token) = tokens.next() {
+        let class = if token == "(" {
+            groups.push((best, required));
+            best = LicenseClass::Unknown;
+            required = None;
+            continue;
+        } else if token == ")" {
+            let group = finish(best, required);
+            let Some(parent) = groups.pop() else {
+                return LicenseClass::Unknown;
+            };
+            (best, required) = parent;
+            group
+        } else if token.eq_ignore_ascii_case("OR") {
+            best = finish(best, required.take());
+            continue;
+        } else if token.eq_ignore_ascii_case("AND") {
+            continue;
+        } else if token.eq_ignore_ascii_case("WITH") {
+            tokens.next(); // Exception id, e.g. Linux-syscall-note.
+            continue;
+        } else {
+            classify_id(token)
+        };
+        required = Some(std::cmp::max_by_key(
+            required.unwrap_or(class),
+            class,
+            |c| c.rank(),
+        ));
+    }
+    if !groups.is_empty() {
+        return LicenseClass::Unknown;
+    }
+    finish(best, required)
 }
 
 /// Classify a single SPDX license id (case-insensitive; suffixes folded).
@@ -481,6 +503,44 @@ mod tests {
         assert_eq!(normalize_license(""), "unknown");
         assert_eq!(normalize_license("UNLICENSED"), "unknown");
         assert_eq!(normalize_license("  MIT  "), "MIT");
+    }
+
+    #[test]
+    fn grouped_alternatives_keep_required_copyleft() {
+        let expr = "(MIT OR Apache-2.0) AND GPL-3.0-only";
+        let out = compose(vec![npm_component("a", None, expr)], vec![]);
+        assert_eq!(out.tally.strong_copyleft, 1);
+        assert_eq!(out.flags.len(), 1);
+    }
+
+    #[test]
+    fn and_binds_more_tightly_than_or() {
+        use LicenseClass::*;
+        assert_eq!(classify("MIT AND GPL-3.0 OR MPL-2.0"), WeakCopyleft);
+        assert_eq!(classify("MIT or MPL-2.0 and GPL-3.0"), Permissive);
+        assert_eq!(classify("(MIT or MPL-2.0) and GPL-3.0"), StrongCopyleft);
+        assert_eq!(classify("MIT AND Custom OR GPL-3.0"), StrongCopyleft);
+        assert_eq!(classify(""), Unknown);
+    }
+
+    #[test]
+    fn normalize_only_removes_outer_pairs() {
+        let expr = "(MIT OR Apache-2.0) AND (GPL-3.0 OR MPL-2.0)";
+        assert_eq!(normalize_license(expr), expr);
+        assert_eq!(
+            rust_component("b", None, expr).class,
+            LicenseClass::WeakCopyleft
+        );
+        assert_eq!(normalize_license(&format!("(( {expr} ))")), expr);
+        assert_eq!(classify(expr), LicenseClass::WeakCopyleft);
+    }
+
+    #[test]
+    fn with_skips_the_exception_id() {
+        assert_eq!(
+            classify("GPL-2.0-only WITH Linux-syscall-note"),
+            LicenseClass::StrongCopyleft
+        );
     }
 
     #[test]
