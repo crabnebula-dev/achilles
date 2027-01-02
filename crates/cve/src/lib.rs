@@ -1029,22 +1029,26 @@ mod tests {
 
     #[test]
     fn filter_drops_old_keeps_new_and_undated() {
+        // Relative to today, so the test does not expire at New Year.
+        let this_year = current_year().unwrap();
+        let too_old = (this_year - 4).to_string();
+        let cutoff = (this_year - 3).to_string();
         let mut report = CveReport {
             chromium: vec![
-                adv(Some("1999")),
-                adv(Some("2023")),
+                adv(Some(&too_old)),
+                adv(Some(&cutoff)),
                 adv(None),
-                adv(Some("2026")),
+                adv(Some(&this_year.to_string())),
             ],
             ..Default::default()
         };
-        // Cutoff: 2026 - 3 = 2023 ⇒ keep ≥ 2023 and undated.
+        // Three years back is the cutoff ⇒ keep that year, newer and undated.
         apply_age_filter(&mut report, Some(3));
         assert_eq!(report.chromium.len(), 3);
         assert!(report
             .chromium
             .iter()
-            .any(|a| a.published.as_deref() == Some("2023-01-01T00:00:00Z")));
+            .any(|a| advisory_year(a) == Some(this_year - 3)));
         assert!(report.chromium.iter().any(|a| a.published.is_none()));
     }
 
