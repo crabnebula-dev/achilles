@@ -53,6 +53,8 @@ pub fn decode(link: LinkType, data: &[u8]) -> Option<Decoded> {
             IpAddr::V6(v6.header().source_addr()),
             IpAddr::V6(v6.header().destination_addr()),
         ),
+        // ARP has no IP endpoints or TCP/UDP payload to report.
+        NetSlice::Arp(_) => return None,
     };
     // TCP carries the TLS streams we parse; UDP (QUIC/HTTP-3, DNS) can't be
     // stream-reassembled here, but we still surface its destinations and byte
@@ -86,4 +88,34 @@ pub fn decode(link: LinkType, data: &[u8]) -> Option<Decoded> {
         proto,
         payload,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn arp_frame_is_ignored() {
+        let mut frame = Vec::new();
+        etherparse::PacketBuilder::ethernet2([1, 2, 3, 4, 5, 6], [0xff; 6])
+            .arp(
+                etherparse::ArpPacket::new(
+                    etherparse::ArpHardwareId::ETHERNET,
+                    etherparse::EtherType::IPV4,
+                    etherparse::ArpOperation::REQUEST,
+                    &[1, 2, 3, 4, 5, 6],
+                    &[10, 0, 0, 2],
+                    &[0; 6],
+                    &[10, 0, 0, 1],
+                )
+                .unwrap(),
+            )
+            .write(&mut frame)
+            .unwrap();
+
+        // The frame parses as ARP; it is skipped, not a parse failure.
+        let sliced = SlicedPacket::from_ethernet(&frame).unwrap();
+        assert!(matches!(sliced.net, Some(NetSlice::Arp(_))));
+        assert!(decode(LinkType::Ethernet, &frame).is_none());
+    }
 }
